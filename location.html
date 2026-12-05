@@ -1,0 +1,386 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RouteMate - Location Finder</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: Arial, sans-serif;
+}
+
+body {
+  background: #eef2f7;
+  color: #172033;
+}
+
+header {
+  background: #10243e;
+  color: white;
+  padding: 22px;
+  text-align: center;
+}
+
+header h1 {
+  font-size: 28px;
+}
+
+header p {
+  margin-top: 7px;
+  color: #cbd5e1;
+}
+
+.container {
+  max-width: 1100px;
+  margin: 25px auto;
+  padding: 15px;
+}
+
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 14px;
+  margin-bottom: 18px;
+  box-shadow: 0 3px 15px #00000010;
+}
+
+h2 {
+  margin-bottom: 15px;
+  font-size: 19px;
+}
+
+input {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+
+button {
+  padding: 12px 17px;
+  border: none;
+  border-radius: 8px;
+  background: #1769e0;
+  color: white;
+  cursor: pointer;
+  margin: 3px;
+  font-size: 14px;
+}
+
+button:hover {
+  background: #104eac;
+}
+
+.green {
+  background: #15945b;
+}
+
+#map {
+  height: 450px;
+  width: 100%;
+  border-radius: 12px;
+  z-index: 1;
+}
+
+#result {
+  margin-top: 12px;
+  line-height: 1.8;
+  color: #334155;
+}
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: #64748b;
+}
+
+@media(max-width:600px) {
+  #map { height: 350px; }
+  header h1 { font-size: 23px; }
+  button { width: 100%; margin: 5px 0; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>📍 RouteMate</h1>
+  <p>Find Locations. Explore Places. Travel Smart.</p>
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <h2>🔍 Find Any Location</h2>
+
+    <input id="searchPlace"
+    placeholder="Enter city or place name">
+
+    <button onclick="searchLocation()">
+      Search Location
+    </button>
+
+    <button class="green" onclick="myLocation()">
+      📍 My Current Location
+    </button>
+  </div>
+
+  <div class="card">
+    <h2>🛣️ Find Your Route</h2>
+
+    <input id="start"
+    placeholder="Starting location">
+
+    <input id="end"
+    placeholder="Destination location">
+
+    <button onclick="findRoute()">
+      Find Route
+    </button>
+
+    <button class="green" onclick="clearMap()">
+      Clear Map
+    </button>
+
+    <div id="result">
+      Your distance and travel time will appear here.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🗺️ Live Interactive Map</h2>
+    <div id="map"></div>
+  </div>
+
+</div>
+
+<footer>
+  © 2026 RouteMate | Powered by OpenStreetMap
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// Create map
+const map = L.map('map').setView([22.9734, 78.6569], 5);
+
+// Load map tiles
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+let markers = [];
+let routeLine = null;
+
+// Search a place using Photon
+async function getCoordinates(place) {
+
+  const url =
+  `https://photon.komoot.io/api/?q=${encodeURIComponent(place)}&limit=1`;
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error("Location search failed.");
+  }
+
+  const data = await response.json();
+
+  if (!data.features || data.features.length === 0) {
+    throw new Error("Location not found!");
+  }
+
+  const coordinates = data.features[0].geometry.coordinates;
+
+  return {
+    lng: coordinates[0],
+    lat: coordinates[1]
+  };
+}
+
+// Add marker
+function addMarker(location, title) {
+
+  const marker = L.marker([location.lat, location.lng])
+    .addTo(map)
+    .bindPopup(title)
+    .openPopup();
+
+  markers.push(marker);
+}
+
+// Search one location
+async function searchLocation() {
+
+  const place = document.getElementById("searchPlace").value.trim();
+
+  if (!place) {
+    alert("Please enter a location!");
+    return;
+  }
+
+  try {
+
+    document.getElementById("result").textContent =
+      "Searching location...";
+
+    const location = await getCoordinates(place);
+
+    clearMap();
+
+    map.setView([location.lat, location.lng], 14);
+
+    addMarker(location, place);
+
+    document.getElementById("result").textContent =
+      "Location found: " + place;
+
+  } catch(error) {
+    alert(error.message);
+  }
+}
+
+// Get current location
+function myLocation() {
+
+  if (!navigator.geolocation) {
+    alert("Your browser does not support location.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+
+    function(position) {
+
+      const location = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude
+      };
+
+      clearMap();
+
+      map.setView([location.lat, location.lng], 15);
+
+      addMarker(location, "Your Current Location");
+
+      document.getElementById("start").value =
+        `${location.lat}, ${location.lng}`;
+
+      document.getElementById("result").textContent =
+        "Your current location is displayed on the map.";
+
+    },
+
+    function(error) {
+      alert("Location permission denied or unavailable. Please enable location access.");
+    }
+
+  );
+}
+
+// Find route between two places
+async function findRoute() {
+
+  const startPlace =
+    document.getElementById("start").value.trim();
+
+  const endPlace =
+    document.getElementById("end").value.trim();
+
+  if (!startPlace || !endPlace) {
+    alert("Enter both starting point and destination!");
+    return;
+  }
+
+  try {
+
+    document.getElementById("result").textContent =
+      "Finding your route...";
+
+    const start = await getCoordinates(startPlace);
+    const end = await getCoordinates(endPlace);
+
+    const url =
+      `https://router.project-osrm.org/route/v1/driving/` +
+      `${start.lng},${start.lat};${end.lng},${end.lat}` +
+      `?overview=full&geometries=geojson`;
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      throw new Error("Route service unavailable.");
+    }
+
+    const data = await response.json();
+
+    if (data.code !== "Ok" || !data.routes.length) {
+      throw new Error("Route not found!");
+    }
+
+    clearMap();
+
+    addMarker(start, "Starting Point");
+    addMarker(end, "Destination");
+
+    const route = data.routes[0];
+
+    const coordinates =
+      route.geometry.coordinates.map(point => [point[1], point[0]]);
+
+    routeLine = L.polyline(coordinates, {
+      color: "#1769e0",
+      weight: 6
+    }).addTo(map);
+
+    map.fitBounds(routeLine.getBounds(), {
+      padding: [35, 35]
+    });
+
+    const distance = (route.distance / 1000).toFixed(2);
+    const duration = Math.round(route.duration / 60);
+
+    document.getElementById("result").innerHTML =
+      `<b>Route Found Successfully!</b><br>
+       Distance: ${distance} km<br>
+       Estimated Driving Time: ${duration} minutes`;
+
+  } catch(error) {
+
+    document.getElementById("result").textContent =
+      error.message;
+
+  }
+}
+
+// Clear all map markers and routes
+function clearMap() {
+
+  markers.forEach(marker => map.removeLayer(marker));
+  markers = [];
+
+  if (routeLine) {
+    map.removeLayer(routeLine);
+    routeLine = null;
+  }
+
+  document.getElementById("result").textContent =
+    "Map cleared. Search a new location.";
+
+}
+
+</script>
+
+</body>
+</html>
